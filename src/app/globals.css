@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: #f4f7fb;
+  --color-foreground: #0f2744;
+  --color-navy-950: #0b1f3a;
+  --color-navy-800: #16345c;
+  --font-sans: var(--font-noto-sans-kr), "Malgun Gothic", "Apple SD Gothic Neo",
+    sans-serif;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
