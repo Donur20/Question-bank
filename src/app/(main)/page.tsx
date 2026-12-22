@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatCard } from "@/components/ui/StatCard";
+import { getLatestExamScore } from "@/lib/exam/queries";
 import {
   getApprovedQuestionCount,
   getRecentQuestions,
@@ -29,9 +30,10 @@ export default function DashboardPage() {
 }
 
 async function DashboardContent() {
-  const [questionCount, recentQuestions] = await Promise.all([
+  const [questionCount, recentQuestions, latestExam] = await Promise.all([
     getApprovedQuestionCount(),
     getRecentQuestions(),
+    getLatestExamScore(),
   ]);
 
   const stats = [
@@ -42,7 +44,13 @@ async function DashboardContent() {
     },
     { label: "오늘 푼 문제", value: "0", hint: "오늘 제출한 답안" },
     { label: "누적 정답률", value: "—", hint: "채점된 답안이 없습니다" },
-    { label: "최근 시험 점수", value: "—", hint: "완료한 시험이 없습니다" },
+    {
+      label: "최근 시험 점수",
+      value: latestExam ? `${latestExam.score}점` : "—",
+      hint: latestExam
+        ? `${latestExam.correctCount}/${latestExam.totalQuestions}문제 정답`
+        : "완료한 시험이 없습니다",
+    },
   ];
 
   return (
