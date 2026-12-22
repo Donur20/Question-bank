@@ -4,37 +4,110 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BookmarkButton } from "@/components/questions/BookmarkButton";
 import { DeleteQuestionButton } from "@/components/questions/DeleteQuestionButton";
+import { QuestionPager } from "@/components/questions/QuestionPager";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getQuestionDetail } from "@/lib/questions/queries";
+import {
+  getQuestionDetail,
+  getQuestionNeighbors,
+  type QuestionFilters,
+} from "@/lib/questions/queries";
 import { DIFFICULTY_LABELS } from "@/lib/questions/types";
 
 export const metadata: Metadata = {
   title: "문제 상세",
 };
 
+type QuestionDetailSearchParams = {
+  q?: string;
+  subject?: string;
+  chapter?: string;
+  difficulty?: string;
+  from?: string;
+};
+
 export default function QuestionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<QuestionDetailSearchParams>;
 }) {
   return (
     <Suspense fallback={<DetailFallback />}>
-      <QuestionDetailContent params={params} />
+      <QuestionDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
+function readListFilters(
+  params: QuestionDetailSearchParams,
+): QuestionFilters | null {
+  if (params.from !== "list") {
+    return null;
+  }
+
+  return {
+    q: params.q?.trim() ?? "",
+    subjectId: params.subject ?? "",
+    chapterId: params.chapter ?? "",
+    difficulty: params.difficulty ?? "",
+    page: 1,
+  };
+}
+
+function detailHref(questionId: string, params: QuestionDetailSearchParams) {
+  const query = new URLSearchParams();
+
+  if (params.from === "list") {
+    query.set("from", "list");
+    if (params.q?.trim()) query.set("q", params.q.trim());
+    if (params.subject) query.set("subject", params.subject);
+    if (params.chapter) query.set("chapter", params.chapter);
+    if (params.difficulty) query.set("difficulty", params.difficulty);
+  }
+
+  const search = query.toString();
+  return search ? `/questions/${questionId}?${search}` : `/questions/${questionId}`;
+}
+
+function listHref(params: QuestionDetailSearchParams) {
+  if (params.from !== "list") {
+    return "/questions";
+  }
+
+  const query = new URLSearchParams();
+  if (params.q?.trim()) query.set("q", params.q.trim());
+  if (params.subject) query.set("subject", params.subject);
+  if (params.chapter) query.set("chapter", params.chapter);
+  if (params.difficulty) query.set("difficulty", params.difficulty);
+  const search = query.toString();
+  return search ? `/questions?${search}` : "/questions";
+}
+
 async function QuestionDetailContent({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<QuestionDetailSearchParams>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   const question = await getQuestionDetail(id);
 
   if (!question) {
     notFound();
   }
+
+  const neighbors = await getQuestionNeighbors(
+    question,
+    readListFilters(query),
+  );
+  const previousHref = neighbors.previousId
+    ? detailHref(neighbors.previousId, query)
+    : null;
+  const nextHref = neighbors.nextId ? detailHref(neighbors.nextId, query) : null;
+  const currentHref = detailHref(question.id, query);
 
   return (
     <>
@@ -44,6 +117,14 @@ async function QuestionDetailContent({
           question.chapter_name ? ` · ${question.chapter_name}` : ""
         } · ${DIFFICULTY_LABELS[question.difficulty]}`}
       />
+      <div className="mb-4">
+        <QuestionPager
+          previousHref={previousHref}
+          nextHref={nextHref}
+          position={neighbors.position}
+          total={neighbors.total}
+        />
+      </div>
       <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         {question.question_number ? (
           <p className="text-xs font-medium text-slate-500">
@@ -94,17 +175,25 @@ async function QuestionDetailContent({
           <BookmarkButton
             questionId={question.id}
             bookmarked={question.bookmarked}
-            nextPath={`/questions/${question.id}`}
+            nextPath={currentHref}
           />
           <DeleteQuestionButton questionId={question.id} />
           <Link
-            href="/questions"
+            href={listHref(query)}
             className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700"
           >
             목록
           </Link>
         </div>
       </article>
+      <div className="mt-4">
+        <QuestionPager
+          previousHref={previousHref}
+          nextHref={nextHref}
+          position={neighbors.position}
+          total={neighbors.total}
+        />
+      </div>
     </>
   );
 }

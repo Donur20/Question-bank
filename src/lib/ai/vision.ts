@@ -7,7 +7,8 @@ import {
 } from "@/lib/ai/extraction";
 import type { AllowedImageType } from "@/lib/storage/images";
 
-const EXTRACTION_PROMPT = `간호 시험 문제 이미지를 분석해 JSON만 반환하세요.
+const EXTRACTION_PROMPT = `간호조무사 시험 문제 이미지를 분석해 JSON만 반환하세요.
+과목은 기초간호학 개요, 기초간호 임상실무, 보건간호학 개요, 공중보건학 개론 중 하나로 적으세요.
 이미지에 실제로 보이는 내용만 추출하세요.
 읽을 수 없는 값은 null로 두세요.
 정답이나 해설이 이미지에 없으면 추측하지 말고 null로 두세요.

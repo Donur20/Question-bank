@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     default: "Nursing CBT",
     template: "%s · Nursing CBT",
   },
-  description: "간호시험과 간호조무사 시험 대비를 위한 개인용 문제은행",
+  description: "간호조무사 시험 대비를 위한 개인용 문제은행",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

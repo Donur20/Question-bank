@@ -7,6 +7,7 @@ import {
   parseOptions,
   readJoinedName,
 } from "@/lib/questions/parse";
+import { compareSubjectName } from "@/lib/questions/subjects";
 import {
   PAGE_SIZE,
   type ChapterOption,
@@ -42,7 +43,7 @@ export async function getCatalog() {
   }
 
   const [{ data: subjects }, { data: chapters }] = await Promise.all([
-    auth.supabase.from("subjects").select("id, name").order("name"),
+    auth.supabase.from("subjects").select("id, name"),
     auth.supabase
       .from("chapters")
       .select("id, subject_id, name")
@@ -50,7 +51,9 @@ export async function getCatalog() {
   ]);
 
   return {
-    subjects: subjects ?? [],
+    subjects: [...(subjects ?? [])].sort((left, right) =>
+      compareSubjectName(left.name, right.name),
+    ),
     chapters: chapters ?? [],
   };
 }
@@ -114,6 +117,84 @@ export async function getQuestionList(filters: QuestionFilters) {
       chapter_name: readJoinedName(row.chapters),
       bookmarked: bookmarkedIds.has(row.id),
     })),
+  };
+}
+
+export type QuestionNeighbors = {
+  previousId: string | null;
+  nextId: string | null;
+  position: number;
+  total: number;
+};
+
+export async function getQuestionNeighbors(
+  question: QuestionDetail,
+  filters: QuestionFilters | null,
+): Promise<QuestionNeighbors> {
+  const auth = await requireUser();
+
+  if (!auth) {
+    return { previousId: null, nextId: null, position: 0, total: 0 };
+  }
+
+  let query = auth.supabase
+    .from("questions")
+    .select("id, question_number, created_at")
+    .eq("user_id", auth.userId)
+    .eq("review_status", "approved");
+
+  if (filters) {
+    if (filters.q) {
+      query = query.ilike("question_text", `%${escapeIlike(filters.q)}%`);
+    }
+
+    if (filters.subjectId && isUuid(filters.subjectId)) {
+      query = query.eq("subject_id", filters.subjectId);
+    }
+
+    if (filters.chapterId && isUuid(filters.chapterId)) {
+      query = query.eq("chapter_id", filters.chapterId);
+    }
+
+    if (filters.difficulty && isDifficulty(filters.difficulty)) {
+      query = query.eq("difficulty", filters.difficulty);
+    }
+
+    query = query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
+  } else {
+    query = query.eq("subject_id", question.subject_id);
+
+    if (question.chapter_id) {
+      query = query.eq("chapter_id", question.chapter_id);
+    } else {
+      query = query.is("chapter_id", null);
+    }
+
+    query = query
+      .order("question_number", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+  }
+
+  const { data, error } = await query;
+
+  if (error || !data) {
+    return { previousId: null, nextId: null, position: 0, total: 0 };
+  }
+
+  const index = data.findIndex((row) => row.id === question.id);
+
+  if (index < 0) {
+    return { previousId: null, nextId: null, position: 0, total: data.length };
+  }
+
+  return {
+    previousId: data[index - 1]?.id ?? null,
+    nextId: data[index + 1]?.id ?? null,
+    position: index + 1,
+    total: data.length,
   };
 }
 

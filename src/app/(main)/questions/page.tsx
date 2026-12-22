@@ -74,6 +74,9 @@ async function QuestionsContent({
   const nextPath = query.toString()
     ? `/questions?${query.toString()}`
     : "/questions";
+  const detailQuery = new URLSearchParams(query);
+  detailQuery.set("from", "list");
+  const detailSuffix = `?${detailQuery.toString()}`;
 
   return (
     <>
@@ -107,14 +110,14 @@ async function QuestionsContent({
                 ) : null}
               </div>
               <Link
-                href={`/questions/${item.id}`}
+                href={`/questions/${item.id}${detailSuffix}`}
                 className="mt-2 block text-sm font-medium leading-6 text-navy-950"
               >
                 {item.question_text}
               </Link>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link
-                  href={`/questions/${item.id}`}
+                  href={`/questions/${item.id}${detailSuffix}`}
                   className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700"
                 >
                   상세 보기
