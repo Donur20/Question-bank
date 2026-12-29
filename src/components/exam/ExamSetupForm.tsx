@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { startExam } from "@/app/exam/actions";
 import {
   EXAM_QUESTION_COUNTS,
   EXAM_TIME_LIMITS,
+  type ExamChapterChoice,
   type ExamSetupState,
   type ExamSubjectChoice,
 } from "@/lib/exam/types";
@@ -14,14 +15,23 @@ const initialState: ExamSetupState = {};
 
 export function ExamSetupForm({
   subjects,
+  chapters,
   totalQuestions,
   activeSessionId,
 }: {
   subjects: ExamSubjectChoice[];
+  chapters: ExamChapterChoice[];
   totalQuestions: number;
   activeSessionId: string | null;
 }) {
   const [state, formAction, pending] = useActionState(startExam, initialState);
+  const [subjectId, setSubjectId] = useState("");
+  const [chapterId, setChapterId] = useState("");
+  const visibleChapters = useMemo(
+    () => chapters.filter((chapter) => chapter.subjectId === subjectId),
+    [chapters, subjectId],
+  );
+  const selectedChapter = visibleChapters.find((chapter) => chapter.id === chapterId);
 
   return (
     <div className="max-w-xl space-y-4">
@@ -43,7 +53,11 @@ export function ExamSetupForm({
             <span className="mb-1.5 block font-medium text-slate-700">과목</span>
             <select
               name="subjectId"
-              defaultValue=""
+              value={subjectId}
+              onChange={(event) => {
+                setSubjectId(event.target.value);
+                setChapterId("");
+              }}
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
             >
               <option value="">전체 과목 ({totalQuestions}문제)</option>
@@ -54,6 +68,32 @@ export function ExamSetupForm({
               ))}
             </select>
           </label>
+
+          {subjectId ? (
+            <label className="block text-sm">
+              <span className="mb-1.5 block font-medium text-slate-700">단원</span>
+              <select
+                name="chapterId"
+                value={selectedChapter ? chapterId : ""}
+                onChange={(event) => setChapterId(event.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+              >
+                <option value="">
+                  전체 단원 (
+                  {visibleChapters.reduce(
+                    (sum, chapter) => sum + chapter.questionCount,
+                    0,
+                  )}
+                  문제)
+                </option>
+                {visibleChapters.map((chapter) => (
+                  <option key={chapter.id} value={chapter.id}>
+                    {chapter.name} ({chapter.questionCount}문제)
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           <label className="block text-sm">
             <span className="mb-1.5 block font-medium text-slate-700">문제 수</span>
@@ -105,7 +145,7 @@ export function ExamSetupForm({
           {pending ? "시험 준비 중" : "시험 시작"}
         </button>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          문제은행의 등록 문제에서 무작위로 출제하고, 제출하면 서버에서 채점합니다.
+          선택한 과목과 단원의 등록 문제에서 무작위로 출제하고, 제출하면 서버에서 채점합니다.
           시험이 끝나기 전에는 정답과 해설을 보여 주지 않습니다.
         </p>
       </form>
