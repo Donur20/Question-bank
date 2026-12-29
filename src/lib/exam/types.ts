@@ -13,6 +13,13 @@ export type ExamSubjectChoice = {
   questionCount: number;
 };
 
+export type ExamChapterChoice = {
+  id: string;
+  subjectId: string;
+  name: string;
+  questionCount: number;
+};
+
 export type ExamQuestionView = {
   id: string;
   position: number;
@@ -45,6 +52,7 @@ export type ExamResultItem = {
 export type ExamResultView = {
   id: string;
   subjectName: string;
+  chapterName: string;
   totalQuestions: number;
   correctCount: number;
   score: number;

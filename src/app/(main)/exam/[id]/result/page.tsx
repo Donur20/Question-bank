@@ -37,10 +37,20 @@ async function ExamResultContent({
     <>
       <PageHeader
         title="시험 결과"
-        description={`${result.subjectName} · ${result.correctCount}/${result.totalQuestions}문제 정답`}
+        description={`${result.correctCount}/${result.totalQuestions}문제 정답`}
       />
       <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <p className="text-sm text-slate-500">점수</p>
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-slate-500">과목</dt>
+            <dd className="mt-1 font-medium text-navy-950">{result.subjectName}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">단원</dt>
+            <dd className="mt-1 font-medium text-navy-950">{result.chapterName}</dd>
+          </div>
+        </dl>
+        <p className="mt-5 text-sm text-slate-500">점수</p>
         <p className="mt-1 text-3xl font-semibold text-navy-950">{result.score}점</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link

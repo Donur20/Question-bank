@@ -28,13 +28,36 @@ export async function startExam(
     redirect("/login?next=/exam");
   }
 
-  const subjectId = readField(formData, "subjectId");
+  let subjectId = readField(formData, "subjectId");
+  const chapterId = readField(formData, "chapterId");
   const countValue = readField(formData, "questionCount");
   const timeValue = readField(formData, "timeLimit");
   const shuffleOptions = formData.get("shuffleOptions") === "on";
 
   if (subjectId && !isUuid(subjectId)) {
     return { error: "과목을 다시 선택해 주세요." };
+  }
+
+  if (chapterId && !isUuid(chapterId)) {
+    return { error: "단원을 다시 선택해 주세요." };
+  }
+
+  if (chapterId) {
+    const { data: chapter, error: chapterError } = await auth.supabase
+      .from("chapters")
+      .select("id, subject_id")
+      .eq("id", chapterId)
+      .maybeSingle();
+
+    if (chapterError || !chapter) {
+      return { error: "단원을 다시 선택해 주세요." };
+    }
+
+    if (subjectId && chapter.subject_id !== subjectId) {
+      return { error: "선택한 과목에 없는 단원입니다." };
+    }
+
+    subjectId = chapter.subject_id;
   }
 
   const useAllQuestions = countValue === "all";
@@ -62,6 +85,10 @@ export async function startExam(
 
   if (subjectId) {
     query = query.eq("subject_id", subjectId);
+  }
+
+  if (chapterId) {
+    query = query.eq("chapter_id", chapterId);
   }
 
   const { data: questions, error } = await query;

@@ -3,6 +3,7 @@ import { isUuid, parseOptions } from "@/lib/questions/parse";
 import { compareSubjectName } from "@/lib/questions/subjects";
 import type { QuestionOption } from "@/lib/questions/types";
 import type {
+  ExamChapterChoice,
   ExamQuestionView,
   ExamResultView,
   ExamSessionView,
@@ -45,36 +46,76 @@ export async function getExamSetup() {
   if (!auth) {
     return {
       subjects: [] as ExamSubjectChoice[],
+      chapters: [] as ExamChapterChoice[],
       totalQuestions: 0,
       activeSessionId: null as string | null,
     };
   }
 
-  const [{ data: subjects }, { data: questions }, { data: active }] = await Promise.all([
-    auth.supabase.from("subjects").select("id, name"),
-    auth.supabase.from("exam_questions").select("id, subject_id").eq("user_id", auth.userId),
-    auth.supabase
-      .from("exam_sessions")
-      .select("id")
-      .eq("user_id", auth.userId)
-      .eq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  const [{ data: subjects }, { data: chapters }, { data: questions }, { data: active }] =
+    await Promise.all([
+      auth.supabase.from("subjects").select("id, name"),
+      auth.supabase
+        .from("chapters")
+        .select("id, subject_id, name, order_number")
+        .order("order_number"),
+      auth.supabase
+        .from("exam_questions")
+        .select("id, subject_id, chapter_id")
+        .eq("user_id", auth.userId),
+      auth.supabase
+        .from("exam_sessions")
+        .select("id")
+        .eq("user_id", auth.userId)
+        .eq("status", "in_progress")
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
-  const counts = new Map<string, number>();
+  const subjectCounts = new Map<string, number>();
+  const chapterCounts = new Map<string, number>();
   for (const question of questions ?? []) {
-    counts.set(question.subject_id, (counts.get(question.subject_id) ?? 0) + 1);
+    subjectCounts.set(
+      question.subject_id,
+      (subjectCounts.get(question.subject_id) ?? 0) + 1,
+    );
+    if (question.chapter_id) {
+      chapterCounts.set(
+        question.chapter_id,
+        (chapterCounts.get(question.chapter_id) ?? 0) + 1,
+      );
+    }
   }
 
+  const orderedSubjects = [...(subjects ?? [])].sort((left, right) =>
+    compareSubjectName(left.name, right.name),
+  );
+  const subjectRank = new Map(
+    orderedSubjects.map((subject, index) => [subject.id, index]),
+  );
+
   return {
-    subjects: [...(subjects ?? [])]
-      .sort((left, right) => compareSubjectName(left.name, right.name))
-      .map((subject) => ({
-        id: subject.id,
-        name: subject.name,
-        questionCount: counts.get(subject.id) ?? 0,
+    subjects: orderedSubjects.map((subject) => ({
+      id: subject.id,
+      name: subject.name,
+      questionCount: subjectCounts.get(subject.id) ?? 0,
+    })),
+    chapters: [...(chapters ?? [])]
+      .sort((left, right) => {
+        const subjectOrder =
+          (subjectRank.get(left.subject_id) ?? orderedSubjects.length) -
+          (subjectRank.get(right.subject_id) ?? orderedSubjects.length);
+        if (subjectOrder !== 0) {
+          return subjectOrder;
+        }
+        return left.order_number - right.order_number;
+      })
+      .map((chapter) => ({
+        id: chapter.id,
+        subjectId: chapter.subject_id,
+        name: chapter.name,
+        questionCount: chapterCounts.get(chapter.id) ?? 0,
       })),
     totalQuestions: questions?.length ?? 0,
     activeSessionId: active?.id ?? null,
@@ -108,21 +149,32 @@ export async function getLatestExamScore() {
   };
 }
 
-async function readSubjectName(
+async function readExamScope(
   supabase: NonNullable<Awaited<ReturnType<typeof requireUser>>>["supabase"],
   subjectId: string | null,
+  chapterIds: Array<string | null>,
 ) {
-  if (!subjectId) {
-    return "전체 과목";
+  const subjectName = subjectId
+    ? (
+        await supabase.from("subjects").select("name").eq("id", subjectId).maybeSingle()
+      ).data?.name ?? "전체 과목"
+    : "전체 과목";
+  const uniqueChapterIds = [...new Set(chapterIds.filter((id): id is string => Boolean(id)))];
+
+  if (uniqueChapterIds.length !== 1) {
+    return { subjectName, chapterName: "전체 단원" };
   }
 
-  const { data } = await supabase
-    .from("subjects")
+  const { data: chapter } = await supabase
+    .from("chapters")
     .select("name")
-    .eq("id", subjectId)
+    .eq("id", uniqueChapterIds[0])
     .maybeSingle();
 
-  return data?.name ?? "전체 과목";
+  return {
+    subjectName,
+    chapterName: chapter?.name ?? "전체 단원",
+  };
 }
 
 function orderOptions(options: QuestionOption[], optionOrder: number[] | null) {
@@ -182,7 +234,7 @@ export async function getExamSession(sessionId: string): Promise<ExamSessionView
 
   const { data: questions } = await auth.supabase
     .from("exam_questions")
-    .select("id, question_text, options")
+    .select("id, question_text, options, chapter_id")
     .eq("user_id", auth.userId)
     .in("id", questionIds);
 
@@ -212,9 +264,15 @@ export async function getExamSession(sessionId: string): Promise<ExamSessionView
     }
   }
 
+  const scope = await readExamScope(
+    auth.supabase,
+    row.subject_id,
+    (questions ?? []).map((question) => question.chapter_id),
+  );
+
   return {
     id: row.id,
-    subjectName: await readSubjectName(auth.supabase, row.subject_id),
+    subjectName: `${scope.subjectName} · ${scope.chapterName}`,
     totalQuestions: row.total_questions,
     timeLimitSeconds: row.time_limit_seconds,
     startedAt: row.started_at,
@@ -262,7 +320,7 @@ export async function getExamResult(sessionId: string): Promise<ExamResultView |
   const questionIds = itemRows.map((item) => item.question_id);
   const { data: questions } = await auth.supabase
     .from("questions")
-    .select("id, question_text, options, correct_answer, explanation")
+    .select("id, question_text, options, correct_answer, explanation, chapter_id")
     .eq("user_id", auth.userId)
     .in("id", questionIds);
 
@@ -271,9 +329,16 @@ export async function getExamResult(sessionId: string): Promise<ExamResultView |
     (answers ?? []).map((answer) => [answer.question_id, answer]),
   );
 
+  const scope = await readExamScope(
+    auth.supabase,
+    session.subject_id,
+    (questions ?? []).map((question) => question.chapter_id),
+  );
+
   return {
     id: session.id,
-    subjectName: await readSubjectName(auth.supabase, session.subject_id),
+    subjectName: scope.subjectName,
+    chapterName: scope.chapterName,
     totalQuestions: session.total_questions,
     correctCount: session.correct_count,
     score: Number(session.score),
